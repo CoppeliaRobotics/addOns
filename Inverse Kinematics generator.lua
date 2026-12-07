@@ -337,7 +337,7 @@ function generate()
     appendLine("    simTarget = sim.getReferencedHandle(self, 'ik.target')")
     if jointGroupHandle then
         appendLine("    jointGroupHandle = sim.getReferencedHandle(self, 'jointGroup')")
-        appendLine("    simJoints = sim.getReferencedHandles(jointGroupHandle)")
+        appendLine("    simJoints = sim.getReferencedHandles(jointGroupHandle, 'joints')")
     end
     appendLine("")
     appendLine("    enabled = %s", enabled)
