@@ -143,7 +143,7 @@ function populateComboRobotModel()
             if obj == oldRobotModel then idx = #comboRobotModel end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotModel, comboRobotModelName, idx - 1, true)
+    simUI.setComboboxItems(ui, ui_comboRobotModel, comboRobotModelName, idx - 1)
 end
 
 function getRobotBase()
@@ -164,7 +164,7 @@ function populateComboRobotBase()
             if obj == oldRobotBase then idx = #comboRobotBase end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotBase, comboRobotBaseName, idx - 1, true)
+    simUI.setComboboxItems(ui, ui_comboRobotBase, comboRobotBaseName, idx - 1)
 end
 
 function getRobotTip()
@@ -185,7 +185,7 @@ function populateComboRobotTip()
             if obj == oldRobotTip then idx = #comboRobotTip end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotTip, comboRobotTipName, idx - 1, true)
+    simUI.setComboboxItems(ui, ui_comboRobotTip, comboRobotTipName, idx - 1)
 end
 
 function getRobotTarget()
@@ -206,7 +206,7 @@ function populateComboRobotTarget()
             if obj == oldRobotTarget then idx = #comboRobotTarget end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotTarget, comboRobotTargetName, idx - 1, true)
+    simUI.setComboboxItems(ui, ui_comboRobotTarget, comboRobotTargetName, idx - 1)
 end
 
 function getJointGroup()
@@ -227,7 +227,7 @@ function populateComboJointGroup()
             if obj == oldJointGroup then idx = #comboJointGroup end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboJointGroup, comboJointGroupName, idx - 1, true)
+    simUI.setComboboxItems(ui, ui_comboJointGroup, comboJointGroupName, idx - 1)
 end
 
 function getConstraints()
