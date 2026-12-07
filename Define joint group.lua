@@ -1,5 +1,7 @@
-local sim = require 'sim-1'
+local sim = require 'sim-2'
 local simUI
+
+local jointGroup = require 'addOns.jointGroup'
 
 function sysCall_info()
     return {autoStart = false, menu = 'Kinematics\nDefine joint group...'}
@@ -8,26 +10,25 @@ end
 function sysCall_init()
     simUI = require 'simUI'
 
-    if sim.getSimulationState() ~= sim.simulation_stopped then return {cmd = 'cleanup'} end
+    if sim.scene.simulation.state ~= sim.simulationState.stopped then return {cmd = 'cleanup'} end
 
     -- get selection, expand selected models:
     local sel = {}
-    for _, handle in ipairs(sim.getObjectSel()) do
-        table.insert(sel, handle)
-        if sim.getModelProperty(handle) & sim.modelproperty_not_model == 0 then
-            for _, handle1 in ipairs(sim.getObjectsInTree(handle, sim.handle_all, 1)) do
-                table.insert(sel, handle1)
+    for _, obj in ipairs(sim.scene.selection) do
+        if obj.modelBase then
+            for _, obj1 in ipairs(obj.tree) do
+                table.insert(sel, obj1)
             end
+        else
+            table.insert(sel, obj)
         end
     end
 
     -- filter by joints:
     local joints = {}
-    for _, handle in ipairs(sel) do
-        if sim.getObjectType(handle) == sim.sceneobject_joint then
-            if sim.getJointType(handle) ~= sim.joint_spherical then
-                table.insert(joints, handle)
-            end
+    for _, obj in ipairs(sel) do
+        if obj.type == 'joint' and obj.joint.type ~= 'spherical' then
+            table.insert(joints, obj)
         end
     end
 
@@ -45,32 +46,18 @@ function sysCall_init()
         name = simUI.inputDialog(
             'JointGroup',
             'Enter a name for the joint group which will contain the following joints:\n\n' ..
-            table.join(map(function(h) return ' - ' .. sim.getObjectAlias(h, 7) end, table.slice(joints, 1, 10)), '\n') ..
+            table.join(map(function(obj) return ' - ' .. obj:getName{mode='printPath'} end, table.slice(joints, 1, 10)), '\n') ..
             (#joints > 10 and string.format('\n (and %d more)', #joints - 10) or '') ..
             '\n\nNote: to specify a different set of joints or a different order, select exactly the intended joints.'
         )
     end
     if name == nil then return {cmd = 'cleanup'} end
 
-    local modelHandle = sim.getObject(':', {proxy = joints[#joints]})
+    local model = joints[#joints]:getObject ':'
 
-    local scriptText = ''
-    local function appendLine(...)
-        scriptText = scriptText .. string.format(...) .. '\n'
-    end
+    jointGroup.create(model, name, joints)
 
-    appendLine("require 'models.jointGroup_customization-2'")
-
-    local jointGroupScript = sim.createScript(sim.scripttype_customization, scriptText)
-    sim.setReferencedHandles(jointGroupScript, joints, 'joints')
-    sim.setObjectAlias(jointGroupScript, name)
-    sim.setObjectParent(jointGroupScript, modelHandle, false)
-    sim.setObjectPose(jointGroupScript, {0, 0, 0, 0, 0, 0, 1}, modelHandle)
-    sim.setObjectInt32Param(jointGroupScript, sim.objintparam_visibility_layer, 0)
-    sim.setObjectInt32Param(jointGroupScript, sim.objintparam_manipulation_permissions, 0)
-    sim.writeCustomBufferData(jointGroupScript, '__jointGroup__', sim.packInt32Table {1})
-
-    sim.announceSceneContentChange()
+    sim.scene:announceChange()
 
     return {cmd = 'cleanup'}
 end

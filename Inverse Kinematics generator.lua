@@ -1,4 +1,4 @@
-local sim = require 'sim-1'
+local sim = require 'sim-2'
 
 require 'functional'
 
@@ -10,7 +10,7 @@ end
 
 function sysCall_init()
     simUI = require 'simUI'
-    simIK = require 'simIK'
+    simIK = require 'simIK-2'
     ui = simUI.create(
              [[<ui title="Inverse Kinematics generator" closeable="true" on-close="onClose" layout="vbox" modal="true">
         <label word-wrap="true" text="This addon generates a script for solving inverse kinematics for the given tip/target/params. The script will be placed in an 'IK' script object child of the robot model. Choose the params below and click 'Generate'." />
@@ -28,7 +28,7 @@ function sysCall_init()
                 <combobox id="${ui_comboJointGroup}" on-change="updateUi" />
                 <label text="(leave empty to use all joints in the tip-target chain)" />
             </group>
-            <label text="Constraint:" />
+            <label text="Constraints:" />
             <group flat="true" content-margins="0,0,0,0" layout="form">
                 <label text="Position:" />
                 <group flat="true" content-margins="0,0,0,0" layout="hbox">
@@ -50,9 +50,6 @@ function sysCall_init()
                     <label text="Damping factor:" />
                     <spinbox id="${ui_spinDampingFactor}" minimum="0" maximum="10" value="0.1" step="0.01" on-change="updateUi" />
                 </group>
-                <checkbox id="${ui_chkAvoidJointLimits}" text="Actively avoid joint limits" on-change="updateUi" />
-                <checkbox id="${ui_chkAbortOnJointLimitsHit}" text="Abort on joint limits hit" on-change="updateUi" />
-                <checkbox id="${ui_chkAllowError}" text="Allow error" checked="true" on-change="updateUi" />
                 <checkbox id="${ui_chkOutputErrors}" text="Output errors" checked="false" on-change="updateUi" />
             </group>
             <label text="Handling:" />
@@ -71,9 +68,9 @@ function sysCall_init()
     </ui>]]
          )
     updateUi()
-    local sel = sim.getObjectSel()
+    local sel = sim.scene.selection
     if #sel == 1 then
-        local idx = table.find(comboRobotModelHandle, sel[1])
+        local idx = table.find(comboRobotModel, sel[1])
         if idx then simUI.setComboboxSelectedIndex(ui, ui_comboRobotModel, idx - 1, false) end
     end
 end
@@ -91,13 +88,13 @@ end
 
 function onModelChanged()
     updateUi()
-    local robotModel = getRobotModelHandle()
+    local robotModel = getRobotModel()
     local needsUpdateUi = false
     if robotModel then
         -- make some reasonable guesses:
 
         -- select base = robot model
-        local idx = table.find(comboRobotBaseHandle, robotModel)
+        local idx = table.find(comboRobotBase, robotModel)
         if idx then
             simUI.setComboboxSelectedIndex(ui, ui_comboRobotBase, idx - 1)
             needsUpdateUi = true
@@ -106,15 +103,15 @@ function onModelChanged()
         -- find 'tip'/'target' within model:
         for _, prefix in ipairs{'', 'ik', 'arm'} do
             local cap = prefix == '' and identity or string.capitalize
-            local tip = sim.getObject('./' .. prefix .. cap 'tip', {proxy = robotModel, noError = true})
-            local target = sim.getObject('./' .. prefix .. cap 'target', {proxy = robotModel, noError = true})
-            if tip ~= -1 and target ~= -1 then
-                local tip_idx = table.find(comboRobotTipHandle, tip)
+            local tip = robotModel:getObject('./' .. prefix .. cap 'tip', {noError = true})
+            local target = robotModel:getObject('./' .. prefix .. cap 'target', {noError = true})
+            if tip and target then
+                local tip_idx = table.find(comboRobotTip, tip)
                 if tip_idx then
                     simUI.setComboboxSelectedIndex(ui, ui_comboRobotTip, tip_idx - 1)
                     needsUpdateUi = true
                 end
-                local target_idx = table.find(comboRobotTargetHandle, target)
+                local target_idx = table.find(comboRobotTarget, target)
                 if target_idx then
                     simUI.setComboboxSelectedIndex(ui, ui_comboRobotTarget, target_idx - 1)
                     needsUpdateUi = true
@@ -129,137 +126,116 @@ function onModelChanged()
     end
 end
 
-function getRobotModelHandle()
-    if comboRobotModelHandle then
-        return comboRobotModelHandle[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotModel)]
+function getRobotModel()
+    if comboRobotModel then
+        return comboRobotModel[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotModel)]
     end
 end
 
 function populateComboRobotModel()
-    local oldRobotModel, idx = getRobotModelHandle(), 0
-    comboRobotModelName = {}
-    comboRobotModelHandle = {}
-    for i, h in ipairs(sim.getObjectsInTree(sim.handle_scene)) do
-        if (sim.getModelProperty(h) & sim.modelproperty_not_model) == 0 then
-            table.insert(comboRobotModelName, sim.getObjectAlias(h))
-            table.insert(comboRobotModelHandle, h)
-            if h == oldRobotModel then idx = #comboRobotModelHandle end
+    local oldRobotModel, idx = getRobotModel(), 0
+    local comboRobotModelName = {}
+    comboRobotModel = {}
+    for i, obj in ipairs(sim.scene.objects) do
+        if obj.modelBase then
+            table.insert(comboRobotModelName, obj.name)
+            table.insert(comboRobotModel, obj)
+            if obj == oldRobotModel then idx = #comboRobotModel end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotModel, comboRobotModelName, idx - 1)
+    simUI.setComboboxItems(ui, ui_comboRobotModel, comboRobotModelName, idx - 1, true)
 end
 
-function getRobotBaseHandle()
-    if comboRobotBaseHandle then
-        return comboRobotBaseHandle[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotBase)]
+function getRobotBase()
+    if comboRobotBase then
+        return comboRobotBase[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotBase)]
     end
 end
 
 function populateComboRobotBase()
-    local robotModel = getRobotModelHandle()
-    local oldRobotBase, idx = getRobotBaseHandle(), 0
-    comboRobotBaseName = {}
-    comboRobotBaseHandle = {}
+    local robotModel = getRobotModel()
+    local oldRobotBase, idx = getRobotBase(), 0
+    local comboRobotBaseName = {}
+    comboRobotBase = {}
     if robotModel then
-        for i, h in ipairs(sim.getObjectsInTree(robotModel)) do
-            table.insert(comboRobotBaseName, sim.getObjectAlias(h, 5))
-            table.insert(comboRobotBaseHandle, h)
-            if h == oldRobotBase then idx = #comboRobotBaseHandle end
+        for i, obj in ipairs(robotModel.tree) do
+            table.insert(comboRobotBaseName, obj:getName{mode = 'printPath'})
+            table.insert(comboRobotBase, obj)
+            if obj == oldRobotBase then idx = #comboRobotBase end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotBase, comboRobotBaseName, idx - 1)
+    simUI.setComboboxItems(ui, ui_comboRobotBase, comboRobotBaseName, idx - 1, true)
 end
 
-function getRobotTipHandle()
-    if comboRobotTipHandle then
-        return comboRobotTipHandle[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotTip)]
+function getRobotTip()
+    if comboRobotTip then
+        return comboRobotTip[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotTip)]
     end
 end
 
 function populateComboRobotTip()
-    local robotModel = getRobotModelHandle()
-    local oldRobotTip, idx = getRobotTipHandle(), 0
-    comboRobotTipName = {}
-    comboRobotTipHandle = {}
+    local robotModel = getRobotModel()
+    local oldRobotTip, idx = getRobotTip(), 0
+    local comboRobotTipName = {}
+    comboRobotTip = {}
     if robotModel then
-        for i, h in ipairs(sim.getObjectsInTree(robotModel)) do
-            table.insert(comboRobotTipName, sim.getObjectAlias(h, 5))
-            table.insert(comboRobotTipHandle, h)
-            if h == oldRobotTip then idx = #comboRobotTipHandle end
+        for i, obj in ipairs(robotModel.tree) do
+            table.insert(comboRobotTipName, obj:getName{mode = 'printPath'})
+            table.insert(comboRobotTip, obj)
+            if obj == oldRobotTip then idx = #comboRobotTip end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotTip, comboRobotTipName, idx - 1)
+    simUI.setComboboxItems(ui, ui_comboRobotTip, comboRobotTipName, idx - 1, true)
 end
 
-function getRobotTargetHandle()
-    if comboRobotTargetHandle then
-        return comboRobotTargetHandle[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotTarget)]
+function getRobotTarget()
+    if comboRobotTarget then
+        return comboRobotTarget[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotTarget)]
     end
 end
 
 function populateComboRobotTarget()
-    local robotModel = getRobotModelHandle()
-    local oldRobotTarget, idx = getRobotTargetHandle(), 0
-    comboRobotTargetName = {}
-    comboRobotTargetHandle = {}
+    local robotModel = getRobotModel()
+    local oldRobotTarget, idx = getRobotTarget(), 0
+    local comboRobotTargetName = {}
+    comboRobotTarget = {}
     if robotModel then
-        for i, h in ipairs(sim.getObjectsInTree(robotModel)) do
-            table.insert(comboRobotTargetName, sim.getObjectAlias(h, 5))
-            table.insert(comboRobotTargetHandle, h)
-            if h == oldRobotTarget then idx = #comboRobotTargetHandle end
+        for i, obj in ipairs(robotModel.tree) do
+            table.insert(comboRobotTargetName, obj:getName{mode = 'printPath'})
+            table.insert(comboRobotTarget, obj)
+            if obj == oldRobotTarget then idx = #comboRobotTarget end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboRobotTarget, comboRobotTargetName, idx - 1)
+    simUI.setComboboxItems(ui, ui_comboRobotTarget, comboRobotTargetName, idx - 1, true)
 end
 
-function getJointGroupHandle()
-    if comboJointGroupHandle then
-        return comboJointGroupHandle[1 + simUI.getComboboxSelectedIndex(ui, ui_comboJointGroup)]
+function getJointGroup()
+    if comboJointGroup then
+        return comboJointGroup[1 + simUI.getComboboxSelectedIndex(ui, ui_comboJointGroup)]
     end
 end
 
 function populateComboJointGroup()
-    local robotModel = getRobotModelHandle()
-    local oldJointGroup, idx = getJointGroupHandle(), 0
-    comboJointGroupName = {}
-    comboJointGroupHandle = {}
+    local robotModel = getRobotModel()
+    local oldJointGroup, idx = getJointGroup(), 0
+    local comboJointGroupName = {}
+    comboJointGroup = {}
     if robotModel then
-        for _, h in ipairs(jointGroup.getJointGroups(robotModel)) do
-            table.insert(comboJointGroupName, sim.getObjectAlias(h))
-            table.insert(comboJointGroupHandle, h)
-            if h == oldJointGroup then idx = #comboJointGroupHandle end
+        for _, obj in ipairs(jointGroup.getJointGroups(robotModel)) do
+            table.insert(comboJointGroupName, obj.name)
+            table.insert(comboJointGroup, obj)
+            if obj == oldJointGroup then idx = #comboJointGroup end
         end
     end
-    simUI.setComboboxItems(ui, ui_comboJointGroup, comboJointGroupName, idx - 1)
+    simUI.setComboboxItems(ui, ui_comboJointGroup, comboJointGroupName, idx - 1, true)
 end
 
-function getConstraint()
-    return 0 + (simUI.getCheckboxValue(ui, ui_chkConstraintX) > 0 and simIK.constraint_x or 0) +
-               (simUI.getCheckboxValue(ui, ui_chkConstraintY) > 0 and simIK.constraint_y or 0) +
-               (simUI.getCheckboxValue(ui, ui_chkConstraintZ) > 0 and simIK.constraint_z or 0) +
-               (simUI.getCheckboxValue(ui, ui_chkConstraintAB) > 0 and simIK.constraint_alpha_beta or
-                   0) +
-               (simUI.getCheckboxValue(ui, ui_chkConstraintG) > 0 and simIK.constraint_gamma or 0)
-end
-
-function getConstraintVar()
-    local c = getConstraint()
-    local r = ''
-    for _, i in ipairs {
-        {'simIK.constraint_pose', simIK.constraint_pose},
-        {'simIK.constraint_position', simIK.constraint_position},
-        {'simIK.constraint_orientation', simIK.constraint_orientation},
-        {'simIK.constraint_x', simIK.constraint_x}, {'simIK.constraint_y', simIK.constraint_y},
-        {'simIK.constraint_z', simIK.constraint_z},
-        {'simIK.constraint_alpha_beta', simIK.constraint_alpha_beta},
-        {'simIK.constraint_gamma', simIK.constraint_gamma},
-    } do
-        if (c & i[2]) == i[2] then
-            c = c & ~i[2]
-            r = r .. (r == '' and '' or '|') .. i[1]
-        end
-    end
-    return r
+function getConstraints()
+    return 0 + (simUI.getCheckboxValue(ui, ui_chkConstraintX) > 0 and simIK.constraint.x or 0) +
+               (simUI.getCheckboxValue(ui, ui_chkConstraintY) > 0 and simIK.constraint.y or 0) +
+               (simUI.getCheckboxValue(ui, ui_chkConstraintZ) > 0 and simIK.constraint.z or 0) +
+               (simUI.getCheckboxValue(ui, ui_chkConstraintAB) > 0 and simIK.constraint.alphabeta or 0) +
+               (simUI.getCheckboxValue(ui, ui_chkConstraintG) > 0 and simIK.constraint.gamma or 0)
 end
 
 function updateUi()
@@ -270,8 +246,8 @@ function updateUi()
     populateComboJointGroup()
     simUI.setEnabled(
         ui, ui_btnGenerate,
-        not not (getRobotModelHandle() and getRobotBaseHandle() and getRobotTipHandle() and
-            getRobotTargetHandle() and getConstraint() ~= 0)
+        not not (getRobotModel() and getRobotBase() and getRobotTip() and
+            getRobotTarget() and getConstraints() ~= 0)
     )
 end
 
@@ -280,143 +256,134 @@ function onClose()
 end
 
 function generate()
-    local robotModel = getRobotModelHandle()
-    local simBase = getRobotBaseHandle()
-    local simTip = getRobotTipHandle()
-    local simTarget = getRobotTargetHandle()
-    local jointGroupHandle = getJointGroupHandle()
-    local existingIK = sim.getObject('./IK', {proxy = robotModel, noError = true})
-    if existingIK ~= -1 then
+    local robotModel = getRobotModel()
+    local simBase = getRobotBase()
+    local simTip = getRobotTip()
+    local simTarget = getRobotTarget()
+    local jointGroup = getJointGroup()
+    local existingIK = robotModel:getObject('./IK', {noError = true})
+    if existingIK then
         if simUI.msgbox_result.ok ~= simUI.msgBox(
             simUI.msgbox_type.warning, simUI.msgbox_buttons.okcancel, 'IK already exists',
             'The specified model already contains an \'IK\' object. By proceeding, it will be replaced!'
         ) then return end
         if simUI.msgbox_result.yes ~= simUI.msgBox(
             simUI.msgbox_type.question, simUI.msgbox_buttons.yesno, 'Confirm object removal',
-            'Are you sure you want to remove object ' .. sim.getObjectAlias(existingIK, 1) .. '?'
+            'Are you sure you want to remove object ' .. existingIK:getName{mode = 'fullPath'} .. '?'
         ) then return end
-        sim.removeObjects {existingIK}
+        existingIK:remove()
     end
     local dampingFactor = simUI.getSpinboxValue(ui, ui_spinDampingFactor)
     local maxIterations = simUI.getSpinboxValue(ui, ui_spinMaxIterations)
     local enabled = simUI.getCheckboxValue(ui, ui_chkEnabled) > 0
     local handleInSim = simUI.getCheckboxValue(ui, ui_chkHandleInSimulation) > 0
     local handleInNonSim = simUI.getCheckboxValue(ui, ui_chkHandleInNonSimulation) > 0
-    local avoidJointLimits = simUI.getCheckboxValue(ui, ui_chkAvoidJointLimits) > 0
-    local abortOnJointLimitsHit = simUI.getCheckboxValue(ui, ui_chkAbortOnJointLimitsHit) > 0
-    local allowError = simUI.getCheckboxValue(ui, ui_chkAllowError) > 0
     local outputErrors = simUI.getCheckboxValue(ui, ui_chkOutputErrors) > 0
     local genIKVars = simUI.getCheckboxValue(ui, ui_chkGenIKVars) > 0
-
-    local ikScript = sim.createScript(sim.scripttype_customization, '')
-    sim.setObjectAlias(ikScript, 'IK')
-    sim.setObjectParent(ikScript, robotModel, false)
-    sim.setObjectPose(ikScript, {0, 0, 0, 0, 0, 0, 1}, robotModel)
-    sim.setObjectInt32Param(ikScript, sim.objintparam_visibility_layer, 0)
-    sim.setObjectInt32Param(ikScript, sim.objintparam_manipulation_permissions, 0)
-    sim.setReferencedHandles(ikScript, {simBase}, 'ik.base')
-    sim.setReferencedHandles(ikScript, {simTip}, 'ik.tip')
-    sim.setReferencedHandles(ikScript, {simTarget}, 'ik.target')
-    if jointGroupHandle then
-        sim.setReferencedHandles(ikScript, {jointGroupHandle}, 'jointGroup')
-    end
 
     local scriptText = ''
     local function appendLine(...)
         scriptText = scriptText .. string.format(...) .. '\n'
     end
 
-    appendLine("sim = require 'sim-1'")
-    appendLine("simIK = require 'simIK'")
+    appendLine("sim = require 'sim-2'")
+    appendLine("simIK = require 'simIK-2'")
     appendLine("")
     appendLine("function sysCall_init()")
-    appendLine("    self = sim.getObject '.'")
+    appendLine("    self = sim.self:getObject '.'")
     appendLine("")
-    appendLine("    simBase = sim.getReferencedHandle(self, 'ik.base')")
-    appendLine("    simTip = sim.getReferencedHandle(self, 'ik.tip')")
-    appendLine("    simTarget = sim.getReferencedHandle(self, 'ik.target')")
-    if jointGroupHandle then
-        appendLine("    jointGroupHandle = sim.getReferencedHandle(self, 'jointGroup')")
-        appendLine("    simJoints = sim.getReferencedHandles(jointGroupHandle, 'joints')")
-    end
+    appendLine("    simBase = self.refs.ikBase[1]")
+    appendLine("    simTip = self.refs.ikTip[1]")
+    appendLine("    simTarget = self.refs.ikTarget[1]")
+    appendLine("    jointGroup = (self.refs.jointGroup or {})[1]")
+    appendLine("    if jointGroup then")
+    appendLine("        simJoints = jointGroup.script:callFunction 'getJoints'")
+    appendLine("    end")
     appendLine("")
-    appendLine("    enabled = %s", enabled)
     appendLine("    handleWhenSimulationRunning = %s", handleInSim)
     appendLine("    handleWhenSimulationStopped = %s", handleInNonSim)
-    appendLine("    dampingFactor = %f", dampingFactor)
-    appendLine("    maxIterations = %d", maxIterations)
-    appendLine("    if dampingFactor > 0 then")
-    appendLine("        method = simIK.method_damped_least_squares")
-    appendLine("    else")
-    appendLine("        method = simIK.method_pseudo_inverse")
-    appendLine("    end")
-    appendLine("    constraint = %s", getConstraintVar())
-    appendLine("    ikOptions = {")
-    appendLine("        syncWorlds = true,")
-    appendLine("        allowError = %s,", allowError)
-    appendLine("    }")
-    appendLine("    ikEnv = simIK.createEnvironment()")
-    appendLine("    ikGroup = simIK.createGroup(ikEnv)")
-    appendLine("    simIK.setGroupCalculation(ikEnv, ikGroup, method, dampingFactor, maxIterations)")
-    if avoidJointLimits or abortOnJointLimitsHit then
-        appendLine("    local flags = simIK.getGroupFlags(ikEnv, ikGroup)")
-        if avoidJointLimits then appendLine("    flags = flags | simIK.group_avoidlimits") end
-        if abortOnJointLimitsHit then
-            appendLine("    flags = flags | simIK.group_stoponlimithit")
+    local constraintsVar = {}
+    local constraints = getConstraints()
+    local r = ''
+    for _, i in ipairs {
+        {'simIK.constraint.pose', simIK.constraint.pose},
+        {'simIK.constraint.position', simIK.constraint.position},
+        {'simIK.constraint.orientation', simIK.constraint.orientation},
+        {'simIK.constraint.x', simIK.constraint.x},
+        {'simIK.constraint.y', simIK.constraint.y},
+        {'simIK.constraint.z', simIK.constraint.z},
+        {'simIK.constraint.alphabeta', simIK.constraint.alphabeta},
+        {'simIK.constraint.gamma', simIK.constraint.gamma},
+    } do
+        local name, value = table.unpack(i)
+        if (constraints & value) == value then
+            constraints = constraints & ~value
+            table.insert(constraintsVar, name)
         end
-        appendLine("    simIK.setGroupFlags(ikEnv, ikGroup, flags)")
     end
-    appendLine("    _, ikHandleMap, simHandleMap = simIK.addElementFromScene(ikEnv, ikGroup, simBase, simTip, simTarget, constraint)")
+    constraintsVar = table.join(constraintsVar, ' | ')
+    if constraintsVar == '' then
+        constraintsVar = '0'
+    end
+    appendLine("    ik = simIK.IK()")
+    appendLine("    ikGroup = ik:createGroup{")
+    appendLine("        enabled = %s,", enabled)
+    appendLine("        damping = %f,", dampingFactor)
+    appendLine("        maxIterations = %d,", maxIterations)
+    appendLine("        method = '%s',", dampingFactor > 0 and 'dampedLeastSquares' or 'pseudoInverse')
+    appendLine("    }")
+    appendLine("    constraints = %s", constraintsVar)
+    appendLine("    ikElement = ikGroup:addElementFromScene(simBase, simTip, simTarget, constraints)")
     appendLine("")
-    appendLine("    if jointGroupHandle then")
+    appendLine("    if jointGroup then")
     appendLine("        -- disable joints not part of the joint group")
     appendLine("        ikJoints = {}")
-    appendLine("        for i, ikJoint in ipairs(simIK.getGroupJoints(ikEnv, ikGroup)) do")
-    appendLine("            if table.find(simJoints, simHandleMap[ikJoint]) then")
+    appendLine("        for i, ikJoint in ipairs(ikElement.jointList) do")
+    appendLine("            if table.find(simJoints.handle, ikJoint.sceneObjectHandle) then")
     appendLine("                table.insert(ikJoints, ikJoint)")
     appendLine("            else")
-    appendLine("                simIK.setJointMode(ikEnv, ikJoint, simIK.jointmode_passive)")
+    appendLine("                ikJoint.passive = true")
     appendLine("            end")
     appendLine("        end")
     appendLine("    else")
-    appendLine("        ikJoints = simIK.getGroupJoints(ikEnv, ikGroup)")
+    appendLine("        ikJoints = ikElement.jointList")
     appendLine("    end")
     if genIKVars then
         appendLine("")
-        appendLine("    ikBase = ikHandleMap[simBase]")
-        appendLine("    ikTip = ikHandleMap[simTip]")
-        appendLine("    ikTarget = ikHandleMap[simTarget]")
+        appendLine("    ikBase = ik.objects[simBase]")
+        appendLine("    ikTip = ik.objects[simTip]")
+        appendLine("    ikTarget = ik.objects[simTarget]")
     end
     appendLine("end")
 
     appendLine("")
     appendLine("function sysCall_actuation()")
-    appendLine("    if enabled and handleWhenSimulationRunning then handleIk() end")
+    appendLine("    if ikGroup.enabled and handleWhenSimulationRunning then handleIk() end")
     appendLine("end")
 
     appendLine("")
     appendLine("function sysCall_nonSimulation()")
-    appendLine("    if enabled and handleWhenSimulationStopped then handleIk() end")
+    appendLine("    if ikGroup.enabled and handleWhenSimulationStopped then handleIk() end")
     appendLine("end")
 
     appendLine("")
     appendLine("function sysCall_cleanup()")
-    appendLine("    simIK.eraseEnvironment(ikEnv)")
+    appendLine("    ik:remove()")
     appendLine("end")
 
     appendLine("")
     appendLine("function handleIk()")
-    appendLine("    local result, failureReason = simIK.handleGroup(ikEnv, ikGroup, ikOptions)")
+    appendLine("    local success, flags, precision = ik:solve{syncWorlds = true, debug = 0}")
     if outputErrors then
-        appendLine("    if result ~= simIK.result_success then")
-        appendLine("        sim.addLog(sim.verbosity_errors, 'IK failed: ' .. simIK.getFailureDescription(failureReason))")
+        appendLine("    if not success then")
+        appendLine("        sim.app:logError('IK failed: ' .. flags)")
         appendLine("    end")
     end
     appendLine("end")
 
     appendLine("")
     appendLine("function getEnvironment()")
-    appendLine("    return ikEnv")
+    appendLine("    return ik")
     appendLine("end")
 
     appendLine("")
@@ -451,12 +418,12 @@ function generate()
 
     appendLine("")
     appendLine("function getIkConfig()")
-    appendLine("    return map(partial(simIK.getJointPosition, ikEnv), getIkJoints())")
+    appendLine("    return map(function(ikJoint) return ikJoint.jointPosition end, getIkJoints())")
     appendLine("end")
 
     appendLine("")
     appendLine("function setIkConfig(cfg)")
-    appendLine("    foreach(partial(simIK.setJointPosition, ikEnv), getIkJoints(), cfg)")
+    appendLine("    for i, ikJoint in ipairs(getIkJoints()) do ikJoint.jointPosition = cfg[i] end")
     appendLine("end")
 
     if genIKVars then
@@ -478,12 +445,12 @@ function generate()
 
     appendLine("")
     appendLine("function getEnabled()")
-    appendLine("    return enabled")
+    appendLine("    return ikGroup.enabled")
     appendLine("end")
 
     appendLine("")
     appendLine("function setEnabled(b)")
-    appendLine("    enabled = not not b")
+    appendLine("    ikGroup.enabled = not not b")
     appendLine("end")
 
     appendLine("")
@@ -508,7 +475,7 @@ function generate()
 
     appendLine("")
     appendLine("function mapToIk(simHandle)")
-    appendLine("    return ikHandleMap[simHandle]")
+    appendLine("    return ik.objects[simHandle]")
     appendLine("end")
 
     appendLine("")
@@ -516,18 +483,23 @@ function generate()
     appendLine("    return simHandleMap[ikHandle]")
     appendLine("end")
 
-    sim.setObjectStringParam(ikScript, sim.scriptstringparam_text, scriptText)
+    local ikScript = sim.scene:createObject{
+        type = 'scriptObject',
+        ['scriptObject.type'] = 'customization',
+        language = 'lua',
+        name = 'IK',
+        parent = robotModel,
+        pose = {0, 0, 0, 0, 0, 0, 1},
+        layer = 0,
+        ['mov.optionsFlags'] = 0,
+        code = scriptText,
+    }
+    ikScript.refs.ikBase = {simBase}
+    ikScript.refs.ikTip = {simTip}
+    ikScript.refs.ikTarget = {simTarget}
+    ikScript.refs.jointGroup = {jointGroup}
 
-    local dat = sim.readCustomBufferData(simTip, 'ikTip')
-    if not dat or #dat == 0 then
-        sim.writeCustomBufferData(simTip, 'ikTip', sim.packInt32Table {1})
-    end
-    local dat = sim.readCustomBufferData(simTarget, 'ikTarget')
-    if not dat or #dat == 0 then
-        sim.writeCustomBufferData(simTarget, 'ikTarget', sim.packInt32Table {1})
-    end
-
-    sim.announceSceneContentChange()
+    sim.scene:announceChange()
 
     leaveNow = true
 end
