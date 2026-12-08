@@ -234,7 +234,7 @@ function getConstraints()
     return 0 + (simUI.getCheckboxValue(ui, ui_chkConstraintX) > 0 and simIK.constraint.x or 0) +
                (simUI.getCheckboxValue(ui, ui_chkConstraintY) > 0 and simIK.constraint.y or 0) +
                (simUI.getCheckboxValue(ui, ui_chkConstraintZ) > 0 and simIK.constraint.z or 0) +
-               (simUI.getCheckboxValue(ui, ui_chkConstraintAB) > 0 and simIK.constraint.alphabeta or 0) +
+               (simUI.getCheckboxValue(ui, ui_chkConstraintAB) > 0 and simIK.constraint.alphaBeta or 0) +
                (simUI.getCheckboxValue(ui, ui_chkConstraintG) > 0 and simIK.constraint.gamma or 0)
 end
 
@@ -312,7 +312,7 @@ function generate()
         {'simIK.constraint.x', simIK.constraint.x},
         {'simIK.constraint.y', simIK.constraint.y},
         {'simIK.constraint.z', simIK.constraint.z},
-        {'simIK.constraint.alphabeta', simIK.constraint.alphabeta},
+        {'simIK.constraint.alphaBeta', simIK.constraint.alphaBeta},
         {'simIK.constraint.gamma', simIK.constraint.gamma},
     } do
         local name, value = table.unpack(i)
@@ -338,7 +338,7 @@ function generate()
     appendLine("    if jointGroup then")
     appendLine("        -- disable joints not part of the joint group")
     appendLine("        ikJoints = {}")
-    appendLine("        for i, ikJoint in ipairs(ikElement.jointList) do")
+    appendLine("        for i, ikJoint in ipairs(ikElement.joints) do")
     appendLine("            if table.find(simJoints.handle, ikJoint.sceneObjectHandle) then")
     appendLine("                table.insert(ikJoints, ikJoint)")
     appendLine("            else")
@@ -346,13 +346,13 @@ function generate()
     appendLine("            end")
     appendLine("        end")
     appendLine("    else")
-    appendLine("        ikJoints = ikElement.jointList")
+    appendLine("        ikJoints = ikElement.joints")
     appendLine("    end")
     if genIKVars then
         appendLine("")
-        appendLine("    ikBase = ik.objects[simBase]")
-        appendLine("    ikTip = ik.objects[simTip]")
-        appendLine("    ikTarget = ik.objects[simTarget]")
+        appendLine("    ikBase = ik.objectMap[simBase]")
+        appendLine("    ikTip = ik.objectMap[simTip]")
+        appendLine("    ikTarget = ik.objectMap[simTarget]")
     end
     appendLine("end")
 
@@ -475,7 +475,7 @@ function generate()
 
     appendLine("")
     appendLine("function mapToIk(simHandle)")
-    appendLine("    return ik.objects[simHandle]")
+    appendLine("    return ik.objectMap[simHandle]")
     appendLine("end")
 
     appendLine("")
