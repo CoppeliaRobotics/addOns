@@ -499,6 +499,9 @@ function generate()
     ikScript.refs.ikTarget = {simTarget}
     ikScript.refs.jointGroup = {jointGroup}
 
+    simTip.customData.ikTip = true
+    simTarget.customData.ikTarget = true
+
     sim.scene:announceChange()
 
     leaveNow = true
