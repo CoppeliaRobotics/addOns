@@ -1,4 +1,4 @@
-local sim = require 'sim-1'
+local sim = require 'sim-2'
 local jointGroup = require 'addOns.jointGroup'
 local simUI
 local simOMPL
@@ -10,8 +10,8 @@ end
 function sysCall_init()
     simUI = require 'simUI'
     simOMPL = require 'simOMPL'
-    ui = simUI.create(
-             [[<ui title="Motion Planning generator" closeable="true" on-close="onClose" layout="vbox" modal="true">
+    ui = simUI.create[[
+    <ui title="Motion Planning generator" closeable="true" on-close="onClose" layout="vbox" modal="true">
         <label word-wrap="true" text="This addon generates a script for solving motion planning tasks for the given robot. The script will be placed in a 'Motion Planning' object under the robot model. Choose the params below and click 'Generate'." />
         <group flat="true" content-margins="0,0,0,0" layout="form">
             <label text="Robot model:" />
@@ -25,12 +25,12 @@ function sysCall_init()
             <label text="" />
             <button id="${ui_btnGenerate}" text="Generate" on-click="generate" />
         </group>
-    </ui>]]
-         )
+    </ui>
+    ]]
     updateUi()
-    local sel = sim.getObjectSel()
+    local sel = sim.scene.selection
     if #sel == 1 then
-        local idx = table.find(comboRobotModelHandle, sel[1])
+        local idx = table.find(comboRobotModel, sel[1])
         if idx then simUI.setComboboxSelectedIndex(ui, ui_comboRobotModel, idx - 1, false) end
     end
     local idxAlgo = table.find(algorithm, simOMPL.Algorithm.PRM)
@@ -43,7 +43,7 @@ end
 
 function sysCall_cleanup()
     if ui then
-        simUI.destroy(ui);
+        simUI.destroy(ui)
         ui = nil
     end
 end
@@ -52,21 +52,21 @@ function onModelChanged()
     updateUi()
 end
 
-function getRobotModelHandle()
-    if comboRobotModelHandle then
-        return comboRobotModelHandle[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotModel)]
+function getRobotModel()
+    if comboRobotModel then
+        return comboRobotModel[1 + simUI.getComboboxSelectedIndex(ui, ui_comboRobotModel)]
     end
 end
 
 function populateComboRobotModel()
-    local oldRobotModel, idx = getRobotModelHandle(), 0
-    comboRobotModelName = {}
-    comboRobotModelHandle = {}
-    for i, h in ipairs(sim.getObjectsInTree(sim.handle_scene)) do
-        if (sim.getModelProperty(h) & sim.modelproperty_not_model) == 0 then
-            table.insert(comboRobotModelName, sim.getObjectAlias(h))
-            table.insert(comboRobotModelHandle, h)
-            if h == oldRobotModel then idx = #comboRobotModelHandle end
+    local oldRobotModel, idx = getRobotModel(), 0
+    local comboRobotModelName = {}
+    comboRobotModel = {}
+    for i, obj in ipairs(sim.scene.objects) do
+        if obj.modelBase then
+            table.insert(comboRobotModelName, obj.name)
+            table.insert(comboRobotModel, obj)
+            if obj == oldRobotModel then idx = #comboRobotModel end
         end
     end
     simUI.setComboboxItems(ui, ui_comboRobotModel, comboRobotModelName, idx - 1)
@@ -83,7 +83,7 @@ function getAlgorithmName()
 end
 
 function populateComboAlgorithm()
-    local robotModel = getRobotModelHandle()
+    local robotModel = getRobotModel()
     local oldAlgorithm, idx = getAlgorithm(), 0
     algorithmName = {}
     algorithm = {}
@@ -95,22 +95,22 @@ function populateComboAlgorithm()
     simUI.setComboboxItems(ui, ui_comboAlgorithm, algorithmName, idx - 1)
 end
 
-function getJointGroupHandle()
-    if comboJointGroupHandle then
-        return comboJointGroupHandle[1 + simUI.getComboboxSelectedIndex(ui, ui_comboJointGroup)]
+function getJointGroup()
+    if comboJointGroup then
+        return comboJointGroup[1 + simUI.getComboboxSelectedIndex(ui, ui_comboJointGroup)]
     end
 end
 
 function populateComboJointGroup()
-    local robotModel = getRobotModelHandle()
-    local oldJointGroup, idx = getJointGroupHandle(), 0
-    comboJointGroupName = {}
-    comboJointGroupHandle = {}
+    local robotModel = getRobotModel()
+    local oldJointGroup, idx = getJointGroup(), 0
+    local comboJointGroupName = {}
+    comboJointGroup = {}
     if robotModel then
-        for _, h in ipairs(jointGroup.getJointGroups(robotModel)) do
-            table.insert(comboJointGroupName, sim.getObjectAlias(h))
-            table.insert(comboJointGroupHandle, h)
-            if h == oldJointGroup then idx = #comboJointGroupHandle end
+        for _, obj in ipairs(jointGroup.getJointGroups(robotModel)) do
+            table.insert(comboJointGroupName, obj.name)
+            table.insert(comboJointGroup, obj)
+            if obj == oldJointGroup then idx = #comboJointGroup end
         end
     end
     simUI.setComboboxItems(ui, ui_comboJointGroup, comboJointGroupName, idx - 1)
@@ -122,7 +122,7 @@ function updateUi()
     populateComboJointGroup()
     simUI.setEnabled(
         ui, ui_btnGenerate,
-        not not (getRobotModelHandle() and getAlgorithm() and getJointGroupHandle())
+        not not (getRobotModel() and getAlgorithm() and getJointGroup())
     )
 end
 
@@ -131,43 +131,43 @@ function onClose()
 end
 
 function generate()
-    local robotModel = getRobotModelHandle()
+    local robotModel = getRobotModel()
     local algorithmName = getAlgorithmName()
-    local jointGroup = getJointGroupHandle()
-    local existingMotionPlanning = sim.getObject('./MotionPlanning', {proxy = robotModel, noError = true})
-    if existingMotionPlanning ~= -1 then
+    local jointGroup = getJointGroup()
+    local existingMotionPlanning = robotModel:getObject('./MotionPlanning', {noError = true})
+    if existingMotionPlanning then
         if simUI.msgbox_result.ok ~= simUI.msgBox(
             simUI.msgbox_type.warning, simUI.msgbox_buttons.okcancel,
             'MotionPlanning already exists',
             'The specified model already contains a \'MotionPlanning\' object. By proceeding, it will be replaced!'
         ) then return end
         if simUI.msgbox_result.yes ~= simUI.msgBox(
-            simUI.msgbox_type.question, simUI.msgbox_buttons.yesno, 'Confirm object removal',
-            'Are you sure you want to remove object ' ..
-                sim.getObjectAlias(existingMotionPlanning, 1) .. '?'
+            simUI.msgbox_type.question, simUI.msgbox_buttons.yesno,
+            'Confirm object removal',
+            'Are you sure you want to remove object ' ..  existingMotionPlanning:getName{mode = 'fullPath'} .. '?'
         ) then return end
-        sim.removeObjects {existingMotionPlanning}
+        existingMotionPlanning:remove()
     end
 
     local scriptText = ''
     local function appendLine(...)
         scriptText = scriptText .. string.format(...) .. '\n'
     end
-    appendLine("sim = require 'sim-1'")
+    appendLine("sim = require 'sim-2'")
     appendLine("simOMPL = require 'simOMPL'")
-    appendLine("robotConfigPath = require 'models.robotConfigPath-3'")
+    appendLine("robotConfigPath = require 'models.robotConfigPath-4'")
     appendLine("")
     appendLine("function sysCall_init()")
-    appendLine("    self = sim.getObject '.'")
-    appendLine("    model = sim.getObject '::'")
-    appendLine("    jointGroup = sim.getReferencedHandle(self, 'jointGroup')")
-    appendLine("    joints = sim.getReferencedHandles(jointGroup)")
+    appendLine("    self = sim.self:getObject '.'")
+    appendLine("    model = self:getObject '::'")
+    appendLine("    jointGroup = self.refs.jointGroup[1]")
+    appendLine("    joints = jointGroup.script:callFunction 'getJoints'")
     appendLine("")
-    appendLine("    robotCollection = sim.createCollection()")
-    appendLine("    sim.addItemToCollection(robotCollection, sim.handle_tree, model, 0)")
+    appendLine("    robotCollection = sim.scene:createObject{type = 'collection'}")
+    appendLine("    robotCollection:addItem(model, {mode = 'tree'})")
     appendLine("")
-    appendLine("    startState = sim.getScriptFunctions(sim.getObject './StartState')")
-    appendLine("    goalState = sim.getScriptFunctions(sim.getObject './GoalState')")
+    appendLine("    startState = self:getObject('./StartState').script:getFunctions()")
+    appendLine("    goalState = self:getObject('./GoalState').script:getFunctions()")
     appendLine("")
     appendLine("    task = simOMPL.createTask 'main'")
     appendLine("")
@@ -178,8 +178,8 @@ function generate()
     appendLine("        end")
     appendLine("    end")
     appendLine("")
-    appendLine("    setStateSpaceForJoints(joints, {1, 1, 1})")
-    appendLine("    setCollisionPairs({robotCollection, sim.handle_all})")
+    appendLine("    setStateSpaceForJoints(joints.handle, {1, 1, 1})")
+    appendLine("    setCollisionPairs({robotCollection.handle, sim.handle.all})")
     appendLine("    setAlgorithm(simOMPL.Algorithm.%s)", algorithmName)
     appendLine("end")
     appendLine("")
@@ -213,36 +213,51 @@ function generate()
     appendLine("    end")
     appendLine("end")
 
-    local motionPlanningScript = sim.createScript(sim.scripttype_customization, scriptText)
-    sim.setModelProperty(motionPlanningScript, 0)
-    sim.setObjectAlias(motionPlanningScript, 'MotionPlanning')
-    sim.setObjectParent(motionPlanningScript, robotModel, false)
-    sim.setObjectPose(motionPlanningScript, {0, 0, 0, 0, 0, 0, 1}, robotModel)
-    sim.setObjectInt32Param(motionPlanningScript, sim.objintparam_visibility_layer, 0)
-    sim.setObjectInt32Param(motionPlanningScript, sim.objintparam_manipulation_permissions, 0)
-    sim.setReferencedHandles(motionPlanningScript, {jointGroup}, 'jointGroup')
+    local motionPlanningScript = sim.scene:createObject{
+        type = 'scriptObject',
+        ['scriptObject.type'] = 'customization',
+        code = scriptText,
+        modelBase = true,
+        name = 'MotionPlanning',
+        parent = robotModel,
+        pose = {0, 0, 0, 0, 0, 0, 1},
+        layer = 0,
+        ['mov.optionsFlags'] = 0,
+    }
+    motionPlanningScript.refs.jointGroup = {jointGroup}
 
-    local startStateScript = sim.createScript(sim.scripttype_customization, [[require 'models.robotConfig_customization-3'
-model = sim.getObject '::'
-]])
-    sim.setObjectAlias(startStateScript, 'StartState')
-    sim.setObjectParent(startStateScript, motionPlanningScript, false)
-    sim.setObjectPose(startStateScript, {0, 0, 0, 0, 0, 0, 1}, motionPlanningScript)
-    sim.setObjectInt32Param(startStateScript, sim.objintparam_visibility_layer, 0)
-    sim.setObjectInt32Param(startStateScript, sim.objintparam_manipulation_permissions, 0)
-    sim.setReferencedHandles(startStateScript, {jointGroup}, 'jointGroup')
-    local goalStateScript = sim.createScript(sim.scripttype_customization, [[require 'models.robotConfig_customization-3'
-model = sim.getObject'::'
+    local startStateScript = sim.scene:createObject{
+        type = 'scriptObject',
+        ['scriptObject.type'] = 'customization',
+        code = [[sim = require 'sim-2'
+model = sim.self:getObject '::'
+require 'models.robotConfig_customization-4'
+]],
+        name = 'StartState',
+        parent = motionPlanningScript,
+        pose = {0, 0, 0, 0, 0, 0, 1},
+        layer = 0,
+        ['mov.optionsFlags'] = 0,
+    }
+    startStateScript.refs.jointGroup = {jointGroup}
+
+    local goalStateScript = sim.scene:createObject{
+        type = 'scriptObject',
+        ['scriptObject.type'] = 'customization',
+        code = [[sim = require 'sim-2'
+model = sim.self:getObject'::'
 color = {0, 1, 0}
-]])
-    sim.setObjectAlias(goalStateScript, 'GoalState')
-    sim.setObjectParent(goalStateScript, motionPlanningScript, false)
-    sim.setObjectPose(goalStateScript, {0, 0, 0, 0, 0, 0, 1}, motionPlanningScript)
-    sim.setObjectInt32Param(goalStateScript, sim.objintparam_visibility_layer, 0)
-    sim.setObjectInt32Param(goalStateScript, sim.objintparam_manipulation_permissions, 0)
-    sim.setReferencedHandles(goalStateScript, {jointGroup}, 'jointGroup')
+require 'models.robotConfig_customization-4'
+]],
+        name = 'GoalState',
+        parent = motionPlanningScript,
+        pose = {0, 0, 0, 0, 0, 0, 1},
+        layer = 0,
+        ['mov.optionsFlags'] = 0,
+    }
+    goalStateScript.refs.jointGroup = {jointGroup}
 
-    sim.announceSceneContentChange()
+    sim.scene:announceChange()
 
     leaveNow = true
 end
