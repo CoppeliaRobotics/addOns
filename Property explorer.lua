@@ -405,7 +405,7 @@ function toSimpleString(v, pname)
     local ptype = propertiesInfos[pname].type
     if ptype == sim.propertyType.handle or ptype == sim.propertyType.handleArray then
         v = v.handle
-    elseif ptype == sim.propertyType.enumeration then
+    elseif ptype == sim.propertyType.enum then
         v = string.format('%d (%s)', target:getIntProperty(pname), target:getStringProperty(pname))
     elseif table.find({
             sim.propertyType.color,
@@ -416,7 +416,7 @@ function toSimpleString(v, pname)
             sim.propertyType.pose
     }, ptype) then
         v = v:data()
-    elseif impr and pname:endswith 'Time' and (ptype == sim.propertyType.real or ptype == sim.propertyType.integer) then
+    elseif impr and pname:endswith 'Time' and (ptype == sim.propertyType.float or ptype == sim.propertyType.int) then
         local seconds = math.floor(v)
         local milliseconds = math.floor((v - seconds) * 1000)
         if seconds > 60 * 60 * 24 then
