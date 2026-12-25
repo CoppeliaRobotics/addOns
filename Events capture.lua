@@ -13,7 +13,7 @@ function sysCall_init()
     data = string.char(159)
     if simUI.msgBox(
         simUI.msgbox_type.info, simUI.msgbox_buttons.okcancel, "Events capture add-on",
-        'This add-on allows to record events for a given time period. Recording will start after pressing Ok, and will end by selecting the add-on menu item again. After stopping, the location where to save the file can be selected.\n\nPress Ok to start recording, or Cancel to abort.'
+        'This add-on allows you to record events for a given time period. Recording will start after pressing Ok, and will end by selecting the add-on menu item again. After stopping, the location where to save the file can be selected.\n\nPress Ok to start recording, or Cancel to abort.'
     ) == simUI.msgbox_result.ok then
         sim.addLog(
             sim.verbosity_scriptinfos, 'Recording events... (stop the add-on to save to file)'

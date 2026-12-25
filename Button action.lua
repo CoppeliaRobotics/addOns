@@ -17,7 +17,7 @@ function sysCall_init()
     simUI = require 'simUI'
     sim.addLog(
         sim.verbosity_scriptinfos,
-        "This add-on allows to quickly apply an action to selected objects/models."
+        "This add-on allows you to quickly apply an action to selected objects/models."
     )
     selectedObjects = {}
 end

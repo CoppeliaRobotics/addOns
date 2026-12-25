@@ -43,7 +43,7 @@ function sysCall_init()
                 )
             end
             print(
-                'Keep in mind that for a same kinematic chain, there can be an infinite number of D-H parameter definitions (depends on the selected direction of the X/Y axes around their joint axis.)'
+                'Keep in mind that for the same kinematic chain, there can be an infinite number of D-H parameter definitions (depends on the selected direction of the X/Y axes around their joint axis.)'
             )
         else
             print('Did not find enough joints in the selected chain')
