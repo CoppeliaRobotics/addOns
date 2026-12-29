@@ -12,7 +12,7 @@ end
 function sysCall_init()
     simUI = require 'simUI'
     sim.addLog(
-        sim.verbosity_scriptinfos, "This tool allows to replace/change aliases of selected objects."
+        sim.verbosity_scriptinfos, "This tool allows you to replace/change aliases of selected objects."
     )
 end
 
@@ -50,7 +50,7 @@ function showDlg()
             '<ui title="Alias change tool" activate="false" closeable="true" on-close="close_callback" ' ..
                 pos .. [[>
             <group layout="form" flat="true">
-            <label text="Replace occurences of"/>
+            <label text="Replace occurrences of"/>
             <edit value="originalString" id="1" />
             <label text="with string"/>
             <edit value="replacementString" id="2" />

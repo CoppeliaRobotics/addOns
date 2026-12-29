@@ -227,7 +227,7 @@ getNonlinearPath = function(inInts, inFloats, inStrings, inBuffer)
     -- Find several configs for pose m, and order them according to the
     -- distance to current configuration (smaller distance is better).
     -- In following function we also check for collisions and whether the
-    -- final IK approach is feasable:
+    -- final IK approach is feasible:
     -- 'searching for a maximum of 60 valid goal configurations. Try 300 times...'
 
     local c = _findSeveralCollisionFreeConfigsAndCheckApproach(

@@ -13,7 +13,7 @@ function sysCall_init()
     simUI = require 'simUI'
     sim.addLog(
         sim.verbosity_scriptinfos,
-        "This tool allows to generate 3D text. Courtesy of 'Mechatronics Ninja'"
+        "This tool allows you to generate 3D text. Courtesy of 'Mechatronics Ninja'"
     )
     prevObj = -1
     showDlg()
