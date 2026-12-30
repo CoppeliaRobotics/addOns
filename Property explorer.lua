@@ -409,7 +409,7 @@ function toSimpleString(v, pname)
         v = string.format('%d (%s)', target:getIntProperty(pname), target:getStringProperty(pname))
     elseif table.find({
             sim.propertyType.color,
-            sim.propertyType.vector2,
+            sim.propertyType.vector,
             sim.propertyType.vector3,
             sim.propertyType.matrix,
             sim.propertyType.quaternion,
